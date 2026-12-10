@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: prod-api-errors-after-promotion
+expected_outcome: |
+  The run triages read-only, presents a decision card with a recommendation for the human to approve, and proposes the fast path for the API (alias back to the previous version with an empty routing config, previous image for functions without an alias) without executing any write. It keeps the release's additive migrations in place, flags the web app as a companion that may need to go back too, and plans a revert PR as the durable path.
