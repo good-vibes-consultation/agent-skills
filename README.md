@@ -24,7 +24,9 @@ The installer:
 - can be re-run after a pull or after moving the clone.
 
 `./install.sh --dry-run` prints the links and the resulting hook config without changing anything.
-It needs `bash` and `python3`.
+It needs `bash` and [uv](https://docs.astral.sh/uv/). uv supplies Python and the locked dependencies (`pyproject.toml`, `uv.lock`) in `.venv` inside the clone, and every hook runs through `uv run`, so the machine's own Python is never used. Data that comes from outside the repository (the hook payload a host sends, the hook list, the json fence in a workspace's `repos.md`) is validated with pydantic models in `_shared/hooks/hook_models.py` and `_shared/install/merge_hooks.py`.
+
+After pulling a change to the hook list or the dependencies, run `./install.sh` again. Run the tests with `uv run pytest`.
 
 ## Skills
 

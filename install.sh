@@ -2,8 +2,9 @@
 # install.sh — link these skills into Claude Code and Codex and register the shared hooks.
 #
 #   ./install.sh             link skills, write hooks into both hosts' config
-#   ./install.sh --dry-run   print what would be linked and the resulting hook config; change nothing
+#   ./install.sh --dry-run   print what would be linked and the resulting hook config; write no link or config
 #
+# Needs uv (https://docs.astral.sh/uv/); uv provides Python and the locked dependencies in .venv here.
 # Safe to re-run. A skill name already present as a real directory (not a link) is left alone.
 # Homes can be moved for testing: CLAUDE_HOME (default ~/.claude), AGENTS_HOME (~/.agents),
 # CODEX_HOME (~/.codex).
@@ -16,7 +17,9 @@ codex_home="${CODEX_HOME:-$HOME/.codex}"
 dry_run=0
 [[ "${1:-}" == "--dry-run" ]] && dry_run=1
 
-command -v python3 >/dev/null || { echo "install: python3 is required" >&2; exit 1; }
+uv_bin="$(command -v uv || true)"
+[[ -n "$uv_bin" ]] || { echo "install: uv is required (https://docs.astral.sh/uv/getting-started/installation/)" >&2; exit 1; }
+"$uv_bin" sync --frozen --no-dev --project "$repo" --quiet
 
 link_into() {
   local root="$1" name target
@@ -43,9 +46,9 @@ link_into "$agents_home/skills"
 
 merge_args=()
 [[ $dry_run -eq 1 ]] && merge_args+=(--dry-run)
-python3 "$repo/_shared/install/merge_hooks.py" --host claude \
+"$uv_bin" run --frozen --no-dev --project "$repo" python "$repo/_shared/install/merge_hooks.py" --uv "$uv_bin" --host claude \
   --config "$claude_home/settings.json" --hooks-dir "$repo/_shared/hooks" ${merge_args[@]+"${merge_args[@]}"}
-python3 "$repo/_shared/install/merge_hooks.py" --host codex \
+"$uv_bin" run --frozen --no-dev --project "$repo" python "$repo/_shared/install/merge_hooks.py" --uv "$uv_bin" --host codex \
   --config "$codex_home/hooks.json" --hooks-dir "$repo/_shared/hooks" ${merge_args[@]+"${merge_args[@]}"}
 
 [[ $dry_run -eq 1 ]] || echo "install: done. In Codex, trust the hooks once with /hooks."

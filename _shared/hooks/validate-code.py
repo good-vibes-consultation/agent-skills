@@ -10,13 +10,13 @@ exit 0 — clean, not lintable, tool missing, or no workspace
 exit 2 — lint errors; stderr is shown to Claude to fix before continuing
 """
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness_profile import edited_paths, find_workspace  # noqa: E402
+from hook_models import read_payload  # noqa: E402
 
 SKIP_FRAGMENTS = ["node_modules/", "/dist/", "/build/", "/coverage/", "/.next/", "/prisma/generated/",
                   "__generated__", ".pb.go", ".d.ts", "/proto/", "test.json", "/.claude/"]
@@ -73,9 +73,8 @@ def lint_one(path: Path) -> tuple[bool, str]:
 
 
 def main() -> None:
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("validate-code")
+    if data is None:
         sys.exit(0)
     failures = []
     for path in edited_paths(data):

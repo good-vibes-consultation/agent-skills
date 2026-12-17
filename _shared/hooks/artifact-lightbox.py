@@ -19,6 +19,8 @@ import re
 import sys
 from pathlib import Path
 
+from hook_models import read_payload
+
 SNIPPET = Path(__file__).resolve().parent.parent / "artifact-lightbox.html"
 MARKER = "data-lightbox-root"
 MEDIA = re.compile(r"<(img|video|svg|canvas|picture)\b", re.I)
@@ -72,14 +74,13 @@ def main() -> int:
             p = Path(arg)
             print(f"{'injected' if inject(p) else 'unchanged'}: {p}")
         return 0
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("artifact-lightbox")
+    if data is None:
         return 0
-    tool_input = data.get("tool_input") or {}
+    tool_input = data.tool_input
     if tool_input.get("action", "publish") != "publish" or tool_input.get("asset"):
         return 0
-    raw = tool_input.get("file_path") or ""
+    raw = data.input_text("file_path")
     if not raw.lower().endswith(".html"):
         return 0
     path = Path(raw)

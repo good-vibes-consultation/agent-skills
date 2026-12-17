@@ -25,7 +25,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness_profile import find_workspace, json_config, required_checks  # noqa: E402
+from harness_profile import find_workspace, repos_config, required_checks  # noqa: E402
+from hook_models import read_payload  # noqa: E402
 
 GH_TIMEOUT = 20
 RED = {"FAILURE", "TIMED_OUT", "CANCELLED", "ERROR"}
@@ -79,13 +80,12 @@ def edited_code_in_workspace(transcript: Path, workspace: Path) -> int:
 
 
 def main() -> int:
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("stop-guard")
+    if data is None:
         return 0
-    if data.get("stop_hook_active"):
+    if data.stop_hook_active:
         return 0
-    cwd = Path(data.get("cwd") or os.getcwd())
+    cwd = data.working_dir
     workspace = find_workspace(cwd)
     if workspace is None:
         return 0
@@ -100,11 +100,11 @@ def main() -> int:
                   file=sys.stderr)
             return 2
 
-    session = str(data.get("session_id") or "")
+    session = data.session_id
     marker = MARKER_DIR / f"{session}.nudged" if session else None
     if marker and marker.exists():
         return 0
-    transcript = Path(data.get("transcript_path") or "")
+    transcript = Path(data.transcript_path)
     if edited_code_in_workspace(transcript, workspace) == 0:
         return 0
     if marker:
@@ -113,7 +113,7 @@ def main() -> int:
             marker.touch()
         except OSError:
             pass
-    budget = json_config(cwd, "repos").get("claude_md_max_lines", 200)
+    budget = repos_config(cwd).claude_md_max_lines
     print("Before finishing (one reminder per session): if this session learned a fact that is not derivable "
           "from the code and would change a future decision — a trap, an invariant, a decision and its why — "
           "save it as a memory file with a one-line index entry. Do NOT append it to CLAUDE.md. CLAUDE.md "

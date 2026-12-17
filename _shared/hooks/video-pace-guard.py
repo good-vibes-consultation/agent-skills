@@ -8,10 +8,11 @@ named spec file containing `recordVideo`, or PLAYWRIGHT_VIDEO on the command lin
 (record.sh on the command line, or NODE_OPTIONS carrying human-pace-preload). Everything else exits 0.
 """
 
-import json
 import re
 import sys
 from pathlib import Path
+
+from hook_models import read_payload
 
 PRELOAD = "human-pace-preload"
 RECORDER = "record.sh"
@@ -32,16 +33,15 @@ def records_video(command: str, cwd: Path) -> bool:
 
 
 def main() -> int:
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("video-pace-guard")
+    if data is None:
         return 0
-    command = (data.get("tool_input") or {}).get("command") or ""
+    command = data.input_text("command")
     if "playwright test" not in command and "playwright" not in command:
         return 0
     if RECORDER in command or PRELOAD in command:
         return 0
-    cwd = Path(data.get("cwd") or ".")
+    cwd = Path(data.cwd or ".")
     if not records_video(command, cwd):
         return 0
     sys.stderr.write(

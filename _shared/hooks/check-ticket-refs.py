@@ -10,12 +10,12 @@ exit 0 — clean, not a code file, or no workspace
 exit 2 — ticket ids found; stderr lists them and Claude removes them before continuing
 """
 
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness_profile import edited_paths, find_workspace, ticket_id_patterns  # noqa: E402
+from hook_models import read_payload  # noqa: E402
 
 CODE_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
@@ -51,9 +51,8 @@ def check_one(path: Path) -> list[str]:
 
 
 def main() -> int:
-    try:
-        payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    payload = read_payload("check-ticket-refs")
+    if payload is None:
         return 0
     out = []
     for path in edited_paths(payload):

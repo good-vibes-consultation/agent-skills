@@ -20,6 +20,8 @@ import re
 import sys
 from pathlib import Path
 
+from hook_models import HookPayload, read_payload
+
 STATE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude"))) / "state" / "ticket-matrix"
 URL_RE = re.compile(r"https://claude\.ai/artifact/[A-Za-z0-9]+")
 TITLE_RE = re.compile(r"<title>\s*Ticket Matrix\s*</title>", re.I)
@@ -60,9 +62,9 @@ def save_state(session_id: str, data: dict) -> None:
         pass
 
 
-def pre(data: dict) -> int:
-    tool_input = data.get("tool_input") or {}
-    session_id = str(data.get("session_id") or "")
+def pre(data: HookPayload) -> int:
+    tool_input = data.tool_input
+    session_id = data.session_id
     if not session_id or not is_matrix_publish(tool_input):
         return 0
     recorded = load_state(session_id).get("url")
@@ -93,12 +95,12 @@ def pre(data: dict) -> int:
     return 0
 
 
-def post(data: dict) -> int:
-    tool_input = data.get("tool_input") or {}
-    session_id = str(data.get("session_id") or "")
+def post(data: HookPayload) -> int:
+    tool_input = data.tool_input
+    session_id = data.session_id
     if not session_id or not is_matrix_publish(tool_input):
         return 0
-    resp = data.get("tool_response")
+    resp = data.tool_response
     text = resp if isinstance(resp, str) else json.dumps(resp)
     m = URL_RE.search(text or "")
     if not m:
@@ -114,13 +116,12 @@ def post(data: dict) -> int:
 
 
 def main() -> int:
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("ticket-matrix-guard")
+    if data is None:
         return 0
-    if data.get("tool_name") != "Artifact":
+    if data.tool_name != "Artifact":
         return 0
-    event = data.get("hook_event_name", "")
+    event = data.hook_event_name
     if event == "PreToolUse":
         return pre(data)
     if event == "PostToolUse":

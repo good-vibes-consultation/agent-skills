@@ -13,9 +13,12 @@ Profiles are Markdown. Two things are read by code:
 from __future__ import annotations
 
 import json
-import os
 import re
+import sys
 from pathlib import Path
+
+from hook_models import HookPayload, ReposConfig, summarise
+from pydantic import ValidationError
 
 PROFILE_DIR = Path(".claude") / "profiles"
 _HEADING = re.compile(r"^##\s+(.+?)\s*$")
@@ -77,6 +80,15 @@ def json_config(start: Path, name: str) -> dict:
     return merged
 
 
+def repos_config(start: Path) -> ReposConfig:
+    """The validated repos.md json fence. A fence with wrong types is reported and defaults apply."""
+    try:
+        return ReposConfig.model_validate(json_config(start, "repos"))
+    except ValidationError as error:
+        print(f"repos.md json fence ignored ({summarise(error)})", file=sys.stderr)
+        return ReposConfig()
+
+
 _REGEX_LIKE = re.compile(r"\\[dws]|\[|\(")
 
 
@@ -128,7 +140,7 @@ def required_checks(start: Path, repo_root: Path) -> list[str]:
     ws = find_workspace(start)
     if not ws:
         return []
-    cfg = json_config(start, "repos").get("required_checks", {})
+    cfg = repos_config(start).required_checks
     for alias in repo_aliases(repo_root, ws):
         if alias in cfg:
             return list(cfg[alias])
@@ -142,21 +154,20 @@ _PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add) File: (.+?)\s*$", re.M)
 _PATCH_MOVE = re.compile(r"^\*\*\* Move to: (.+?)\s*$", re.M)
 
 
-def edited_paths(payload: dict) -> list[Path]:
+def edited_paths(payload: HookPayload) -> list[Path]:
     """Files touched by an edit tool call, for both hosts.
 
     Claude Code (Edit|Write) sends `tool_input.file_path`. Codex (`apply_patch`, matched by the
     same `Edit|Write` matcher) sends the whole patch in `tool_input.command` (or `patch`), with
     `*** Update File:` / `*** Add File:` / `*** Move to:` lines relative to the session cwd.
     """
-    tool_input = payload.get("tool_input") or {}
-    cwd = Path(payload.get("cwd") or os.getcwd())
-    raw = tool_input.get("file_path")
+    cwd = payload.working_dir
+    raw = payload.input_text("file_path")
     if raw:
         path = Path(raw)
         return [path if path.is_absolute() else cwd / path]
-    text = tool_input.get("patch") or tool_input.get("command") or ""
-    if not isinstance(text, str) or "*** Begin Patch" not in text:
+    text = payload.input_text("patch") or payload.input_text("command")
+    if "*** Begin Patch" not in text:
         return []
     out: list[Path] = []
     for m in (*_PATCH_FILE.finditer(text), *_PATCH_MOVE.finditer(text)):

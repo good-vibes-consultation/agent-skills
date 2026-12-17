@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness_profile import find_workspace, required_checks  # noqa: E402
+from hook_models import HookPayload, read_payload  # noqa: E402
 
 SOURCE_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".py", ".rb", ".tf"}
 GIT_TIMEOUT = 10
@@ -55,18 +56,18 @@ def git_subcommands(command: str) -> set:
     return found
 
 
-def find_repo(data: dict, command: str) -> Path | None:
+def find_repo(data: HookPayload, command: str) -> Path | None:
     candidates = []
     for pat in (r"git\s+-C\s+(\S+)", r"\bcd\s+(\S+)"):
         m = re.search(pat, command)
         if m:
             candidates.append(m.group(1))
-    if data.get("cwd"):
-        candidates.append(data["cwd"])
+    if data.cwd:
+        candidates.append(data.cwd)
     for raw in candidates:
         p = Path(raw.strip("'\""))
         if not p.is_absolute():
-            p = Path(data.get("cwd", ".")) / p
+            p = Path(data.cwd or ".") / p
         top = git(p, "rev-parse", "--show-toplevel")
         if top:
             return Path(top)
@@ -147,13 +148,12 @@ def check_push_ci(repo: Path) -> int:
 
 
 def main() -> None:
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("verify-ci")
+    if data is None:
         sys.exit(0)
-    if data.get("tool_name") != "Bash":
+    if data.tool_name != "Bash":
         sys.exit(0)
-    command = data.get("tool_input", {}).get("command", "")
+    command = data.input_text("command")
     subs = git_subcommands(command)
     if not subs & {"commit", "push"}:
         sys.exit(0)

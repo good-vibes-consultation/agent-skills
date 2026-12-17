@@ -12,13 +12,13 @@ exit 0 — within budget, shrank, not an instruction file, or no workspace
 exit 2 — over budget and grew (or not git-tracked, so growth cannot be told)
 """
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness_profile import edited_paths, find_workspace, json_config  # noqa: E402
+from harness_profile import edited_paths, find_workspace, repos_config  # noqa: E402
+from hook_models import read_payload  # noqa: E402
 
 NAMES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
 
@@ -45,7 +45,7 @@ def numstat(path: Path) -> tuple[int, int] | None:
 def check_one(path: Path) -> str:
     if path.name not in NAMES or not path.is_file() or find_workspace(path) is None:
         return ""
-    budget = int(json_config(path, "repos").get("claude_md_max_lines", 200))
+    budget = repos_config(path).claude_md_max_lines
     lines = sum(1 for _ in path.open(encoding="utf-8", errors="replace"))
     if lines <= budget:
         return ""
@@ -61,9 +61,8 @@ def check_one(path: Path) -> str:
 
 
 def main() -> int:
-    try:
-        data = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    data = read_payload("claude-md-budget")
+    if data is None:
         return 0
     problems = [m for m in (check_one(p) for p in edited_paths(data)) if m]
     if not problems:
