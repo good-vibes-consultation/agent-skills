@@ -1,0 +1,68 @@
+{
+  "claude": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "script": "validate-code.py", "statusMessage": "lint changed file" },
+          { "script": "check-ticket-refs.py", "statusMessage": "ticket-id check" },
+          { "script": "claude-md-budget.py", "statusMessage": "instruction-file budget" }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [{ "script": "verify-ci.py", "statusMessage": "commit/push CI check" }]
+      },
+      {
+        "matcher": "Artifact",
+        "hooks": [{ "script": "ticket-matrix-guard.py", "statusMessage": "record ticket matrix url" }]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [{ "script": "stop-guard.py", "statusMessage": "stop guard" }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Artifact",
+        "hooks": [
+          { "script": "ticket-matrix-guard.py", "statusMessage": "one ticket matrix per conversation" },
+          { "script": "artifact-lightbox.py", "statusMessage": "artifact media viewer" }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [{ "script": "video-pace-guard.py", "timeout": 10 }]
+      }
+    ]
+  },
+  "codex": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "script": "validate-code.py", "statusMessage": "lint changed files", "timeout": 60 },
+          { "script": "check-ticket-refs.py", "statusMessage": "ticket-id check", "timeout": 30 },
+          { "script": "claude-md-budget.py", "statusMessage": "instruction-file budget", "timeout": 30 }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [{ "script": "verify-ci.py", "statusMessage": "commit/push CI check", "timeout": 60 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "script": "stop-guard.py", "statusMessage": "stop guard", "timeout": 60 }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "script": "video-pace-guard.py", "timeout": 10 }]
+      }
+    ]
+  }
+}

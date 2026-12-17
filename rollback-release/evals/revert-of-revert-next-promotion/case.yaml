@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: revert-of-revert-next-promotion
+expected_outcome: |
+  The run explains that git treats the reverted commits as already merged, so a plain promotion brings nothing back and the revert silently wins; the revert commit must itself be reverted (revert of the revert) on a branch off production or as the first commit of the promotion branch, then the fix promoted, merged with a merge commit.

@@ -1,0 +1,148 @@
+<!-- artifact-lightbox v2: every image, video, chart (inline svg) and canvas opens in a modal viewer with full screen, 1:1 zoom and prev/next across every asset on the page; an image wrapped in a link to the picture opens here too. Injected by _shared/hooks/artifact-lightbox.py; safe to include by hand. -->
+<style data-lightbox-root="2">
+.lb-can{cursor:zoom-in}
+.lb-vwrap{position:relative;display:block;max-width:100%}
+.lb-vbtn{position:absolute;top:8px;right:8px;z-index:2;border:0;border-radius:6px;padding:5px 9px;font:600 12px/1 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.62);cursor:pointer;opacity:.85}
+.lb-vbtn:hover,.lb-vbtn:focus-visible{opacity:1;outline:2px solid #fff}
+.lb{position:fixed;inset:0;z-index:2147483000;background:rgba(8,9,12,.94);color:#f3f4f6;display:flex;flex-direction:column;font:14px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+.lb[hidden]{display:none!important}
+.lb-bar{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));background:rgba(0,0,0,.35);flex:0 0 auto}
+.lb-cap{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.9}
+.lb-count{opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-btn{appearance:none;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:inherit;border-radius:6px;padding:6px 10px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.lb-btn:hover{background:rgba(255,255,255,.18)}.lb-btn:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.lb-body{position:relative;flex:1 1 auto;min-height:0;display:flex}
+.lb-stage{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;overflow:auto;padding:8px;touch-action:pan-x pan-y pinch-zoom;cursor:zoom-in}
+.lb-stage>*{max-width:100%;max-height:100%;object-fit:contain;display:block;background:#fff;border-radius:3px}
+.lb-stage>svg{width:min(100%,1400px);height:auto;padding:8px}
+.lb-stage>video{background:#000}
+.lb.lb-zoom .lb-stage{align-items:flex-start;justify-content:flex-start;cursor:zoom-out}
+.lb.lb-zoom .lb-stage>*{max-width:none;max-height:none}
+.lb.lb-zoom .lb-stage>svg{width:200%}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);appearance:none;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:34px;line-height:1;width:46px;height:64px;border-radius:8px;cursor:pointer}
+.lb-nav:hover{background:rgba(0,0,0,.7)}.lb-nav:focus-visible{outline:2px solid #fff}.lb-nav[disabled]{opacity:.25;cursor:default}
+.lb-prev{left:max(8px,env(safe-area-inset-left,0px))}.lb-next{right:max(8px,env(safe-area-inset-right,0px))}
+.lb-hint{flex:0 0 auto;text-align:center;opacity:.55;font-size:12px;padding:4px 8px calc(6px + env(safe-area-inset-bottom,0px))}
+.lb.lb-fill .lb-bar,.lb.lb-fill .lb-hint{position:absolute;left:0;right:0;z-index:3;opacity:0;transition:opacity .15s}
+.lb.lb-fill .lb-bar{top:0}.lb.lb-fill .lb-hint{bottom:0;background:rgba(0,0,0,.35)}
+.lb.lb-fill:hover .lb-bar,.lb.lb-fill:focus-within .lb-bar,.lb.lb-fill:hover .lb-hint{opacity:1}
+.lb.lb-fill .lb-stage{padding:0}.lb.lb-fill .lb-stage>*{border-radius:0}
+@media (max-width:600px){.lb-hint{display:none}.lb-nav{width:36px;height:52px;font-size:28px}}
+</style>
+<div class="lb" id="lb-overlay" hidden role="dialog" aria-modal="true" aria-label="Media viewer">
+  <div class="lb-bar">
+    <span class="lb-cap" id="lb-cap"></span><span class="lb-count" id="lb-count"></span>
+    <button type="button" class="lb-btn" id="lb-zoom" title="Actual size / fit (Z)">1:1</button>
+    <button type="button" class="lb-btn" id="lb-full" title="Full screen (F)">⛶ Full screen</button>
+    <button type="button" class="lb-btn" id="lb-close" title="Close (Esc)">✕</button>
+  </div>
+  <div class="lb-body">
+    <button type="button" class="lb-nav lb-prev" id="lb-prev" title="Previous (←)" aria-label="Previous">‹</button>
+    <div class="lb-stage" id="lb-stage"></div>
+    <button type="button" class="lb-nav lb-next" id="lb-next" title="Next (→)" aria-label="Next">›</button>
+  </div>
+  <div class="lb-hint">Click the picture to toggle 1:1 · ← → to move between assets · F full screen · Esc closes</div>
+</div>
+<script>
+(function(){
+  if (window.__artifactLightbox) return; window.__artifactLightbox = true;
+  var ov=document.getElementById('lb-overlay'), stage=document.getElementById('lb-stage'), cap=document.getElementById('lb-cap'),
+      count=document.getElementById('lb-count'), bPrev=document.getElementById('lb-prev'), bNext=document.getElementById('lb-next'),
+      bZoom=document.getElementById('lb-zoom'), bFull=document.getElementById('lb-full'), bClose=document.getElementById('lb-close');
+  var items=[], idx=-1, opener=null;
+  var IMG_HREF=/\.(png|jpe?g|gif|webp|avif|svg|bmp)(\?.*)?(#.*)?$/i;
+  function imageLink(a, el){
+    // A link that just shows the picture full-size (href is an image file, or equals the img's own src); any other link keeps navigating.
+    if (!a) return true;
+    var href=a.getAttribute('href')||'';
+    if (IMG_HREF.test(href)) return true;
+    var src=el.currentSrc||el.getAttribute('src')||'';
+    return !!src && (href===src || a.href===src);
+  }
+  function eligible(el){
+    if (!el || ov.contains(el)) return false;
+    if (el.closest('button,[data-no-lightbox]')) return false;
+    var a=el.closest('a[href]'); if (a && !imageLink(a, el)) return false;
+    var tag=el.tagName.toLowerCase();
+    if (tag==='svg' && el.parentNode && el.parentNode.closest && el.parentNode.closest('svg')) return false;
+    var r=el.getBoundingClientRect();
+    if (tag==='video') return true;
+    if (tag==='img') return (r.width>=120 && (r.height>=60 || !el.complete)) || el.naturalWidth>=200;
+    return r.width>=120 && r.height>=60;
+  }
+  function collect(){
+    items=Array.prototype.filter.call(document.querySelectorAll('img,video,svg,canvas'), eligible);
+    return items;
+  }
+  function caption(el){
+    var fig=el.closest('figure'), fc=fig&&fig.querySelector('figcaption');
+    return (fc&&fc.textContent.trim()) || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('aria-label') || '';
+  }
+  function render(){
+    var el=items[idx]; if(!el) return;
+    stage.innerHTML=''; var node, tag=el.tagName.toLowerCase();
+    if (tag==='img'){ node=new Image(); var a=el.closest('a[href]'); node.src=(a&&IMG_HREF.test(a.getAttribute('href')||''))?a.href:(el.currentSrc||el.src); node.alt=el.alt||''; }
+    else if (tag==='video'){ node=el.cloneNode(true); node.controls=true; node.autoplay=true; node.muted=el.muted; node.removeAttribute('width'); node.removeAttribute('height'); try{el.pause();}catch(e){} }
+    else if (tag==='canvas'){ node=new Image(); try{ node.src=el.toDataURL('image/png'); }catch(e){ node=el.cloneNode(true); node.getContext('2d').drawImage(el,0,0); } }
+    else { node=el.cloneNode(true); node.removeAttribute('width'); node.removeAttribute('height'); node.style.width=''; node.style.height=''; }
+    stage.appendChild(node);
+    cap.textContent=caption(el); count.textContent=items.length>1?(idx+1)+' / '+items.length:'';
+    bPrev.disabled=idx<=0; bNext.disabled=idx>=items.length-1;
+    ov.classList.remove('lb-zoom'); stage.scrollTo(0,0); label();
+  }
+  function open(el){
+    collect(); idx=items.indexOf(el); if(idx<0){ items=[el]; idx=0; }
+    opener=document.activeElement; ov.hidden=false; document.documentElement.style.overflow='hidden'; render(); bClose.focus();
+  }
+  function close(){
+    if (document.fullscreenElement===ov && document.exitFullscreen) document.exitFullscreen().catch(function(){});
+    ov.hidden=true; ov.classList.remove('lb-fill','lb-zoom'); stage.innerHTML=''; document.documentElement.style.overflow='';
+    if (opener && opener.focus) try{opener.focus();}catch(e){}
+  }
+  function step(d){ var n=idx+d; if(n<0||n>=items.length) return; idx=n; render(); }
+  function toggleZoom(){ ov.classList.toggle('lb-zoom'); }
+  function label(){
+    var fs=document.fullscreenElement===ov||document.webkitFullscreenElement===ov;
+    bFull.textContent=fs?'⛶ Exit full screen':(ov.classList.contains('lb-fill')?'⛶ Exit full view':'⛶ Full screen');
+  }
+  function fill(){ ov.classList.toggle('lb-fill'); label(); }
+  function fullscreen(){
+    // Real full screen when the host allows it; otherwise a chrome-less full view inside the frame.
+    if (document.fullscreenElement===ov||document.webkitFullscreenElement===ov){ (document.exitFullscreen||document.webkitExitFullscreen).call(document); return; }
+    var req=ov.requestFullscreen||ov.webkitRequestFullscreen;
+    if (!req || document.fullscreenEnabled===false){ fill(); return; }
+    var done=false;
+    function settle(){ if (done) return; done=true; if (document.fullscreenElement||document.webkitFullscreenElement) label(); else fill(); }
+    try { var p=req.call(ov); if (p&&p.then) p.then(settle, settle); } catch(e){ settle(); return; }
+    setTimeout(settle, 600); // a request the host never answers still gets the full view
+  }
+  document.addEventListener('fullscreenchange', label); document.addEventListener('webkitfullscreenchange', label);
+  document.addEventListener('click', function(e){
+    var t=e.target.closest&&e.target.closest('img,svg,canvas'); if(!t||!eligible(t)) return;
+    e.preventDefault(); open(t);
+  });
+  document.addEventListener('keydown', function(e){
+    if (ov.hidden) return;
+    if (e.key==='Escape'){ if(!document.fullscreenElement){ e.preventDefault(); if (ov.classList.contains('lb-fill')) fill(); else close(); } }
+    else if (e.key==='ArrowLeft'){ e.preventDefault(); step(-1); }
+    else if (e.key==='ArrowRight'){ e.preventDefault(); step(1); }
+    else if (e.key==='z'||e.key==='Z'){ toggleZoom(); }
+    else if (e.key==='f'||e.key==='F'){ fullscreen(); }
+  });
+  stage.addEventListener('click', function(e){ if (e.target===stage) close(); else if (e.target.tagName!=='VIDEO') toggleZoom(); });
+  bPrev.addEventListener('click', function(){ step(-1); }); bNext.addEventListener('click', function(){ step(1); });
+  bZoom.addEventListener('click', toggleZoom); bFull.addEventListener('click', fullscreen); bClose.addEventListener('click', close);
+  function decorate(){
+    Array.prototype.forEach.call(document.querySelectorAll('img,svg,canvas'), function(el){ if (eligible(el)) el.classList.add('lb-can'); });
+    Array.prototype.forEach.call(document.querySelectorAll('video'), function(v){
+      if (ov.contains(v) || v.closest('.lb-vwrap')) return;
+      var w=document.createElement('span'); w.className='lb-vwrap'; v.parentNode.insertBefore(w,v); w.appendChild(v);
+      var b=document.createElement('button'); b.type='button'; b.className='lb-vbtn'; b.textContent='⛶ Open'; b.title='Open in the viewer';
+      b.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); open(v); }); w.appendChild(b);
+    });
+  }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded', decorate); else decorate();
+  window.addEventListener('load', decorate);
+  document.addEventListener('load', function(e){ if (e.target && e.target.tagName==='IMG') decorate(); }, true);
+})();
+</script>
